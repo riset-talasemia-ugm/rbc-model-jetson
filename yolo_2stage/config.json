@@ -1,0 +1,25 @@
+{
+ "sumber": "HF dataset Mwinner/newsarjito, run full_sardjito_08-12-2026 (fold 0), pipeline chula_sarjito",
+ "detektor": {
+  "berkas": "weights/2S-D1.pt",
+  "arsitektur": "yolo26n-seg, 1 kelas (sel)",
+  "imgsz": 640,
+  "sha256_asli": "dbc3727c970dfa3d30b878f057496bafa61d163c4d41d6da7a097d69a140ecac"
+ },
+ "klasifikator": {
+  "berkas": "weights/2S-SM1-NoSiam.pth",
+  "arsitektur": "SiameseMultiHeadRBCNet, backbone mobilenetv3_small_100, emb_dim 128 (state_dict)",
+  "backbone": "mobilenetv3_small_100",
+  "emb_dim": 128,
+  "sumber_asli": "cls/2S-SM1-NoSiam/best.pt",
+  "sha256_asli": "095443ebd420eb8563401de0a1f635b66dd174e0b57d23880e5d2b8c3781b0d0"
+ },
+ "ambang_skor": 0.5,
+ "ambang_bentuk": 0.5,
+ "ambang_hipokrom": 0.5,
+ "ukuran": {
+  "varian": "A",
+  "ambang_diameter_px": 260.9168,
+  "catatan": "ukuran_model.json run ini tidak ikut diunggah; ambang direkonstruksi dari atribut_metrics.json: semua 85.683 keputusan mikro_A di run itu konsisten dengan ambang di (260,8948; 260,9388]. Nilai ini titik tengahnya. Hanya berlaku untuk gambar Sardjito 4100x3075 dengan perbesaran yang sama."
+ }
+}

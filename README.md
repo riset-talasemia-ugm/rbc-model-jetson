@@ -7,6 +7,8 @@ Alur: **Cellpose-SAM dipangkas 30%** (segmentasi sel) → crop sel → normalisa
 
 Sumber: run 28 pasien `sardjito-atribut-eksperimen@8dc0123`, fold 0 (`kompresi_kd_reinhard_fg/20261211-8dc0123`).
 
+Alternatif dua tahap tanpa Cellpose (YOLO26n-seg + mobilenetv3_small, bobot ±12 MB di git): folder [`yolo_2stage/`](yolo_2stage/README.md). Aplikasi capture masih memakai pipeline Cellpose di bawah.
+
 ## Berkas
 
 Bobot ada di [Release `v0.1.0-8dc0123`](../../releases/tag/v0.1.0-8dc0123) (Cellpose > 100 MB, tidak bisa disimpan di git):
