@@ -41,7 +41,6 @@ Varian lain ada di `ringkasan_kompresi_kd.csv`. Satu fold saja, tanpa selang kep
 Butuh PyTorch NVIDIA untuk JetPack, `cellpose==4.2.1.1`, `timm==1.0.31`, `opencv-python-headless`, `scipy`. Tidak butuh repo riset.
 
 ```bash
-export CELLPOSE_LOCAL_MODELS_PATH=~/model/cellpose     # model dasar cpsam (±1,2 GB) diunduh ke sini saat pertama
 python uji_model.py --gambar ~/thalassemia-capture-app/contoh
 ```
 
@@ -64,6 +63,6 @@ python cek_kesetaraan.py --kode ~/sardjito-atribut-eksperimen --gambar <folder g
 ```
 Kalau kode riset berubah, salin ulang fungsinya dan jalankan cek ini.
 
-`cellpose_prune30.pth` dimuat dengan: `CellposeModel()` (cpsam) -> `prune_ffn(net, 0.3)` -> `load_state_dict`. Bentuk lapisan sesudah pemangkasan hanya bergantung pada rasio, jadi semua bobot tertimpa.
+`cellpose_prune30.pth` berisi semua bobot Cellpose, jadi model dasar `cpsam` (±1,2 GB) **tidak** diunduh: `muat_model` membuat kerangka CPSAM dari berkas itu (pemuatan bawaan Cellpose dilewati), memangkas `prune_ffn(net, 0.3)`, lalu `load_state_dict` ketat dan bfloat16 seperti Cellpose. Diuji sama dengan cara lama (cpsam -> pangkas -> timpa): semua bobot identik, keluaran tiga gambar identik. Bergantung pada `cellpose==4.2.1.1`; versi lain, cek ulang.
 
 Panduan setup Jetson lengkap: `docs/setup-jetson.md` di repo `image-acquisition-app`.

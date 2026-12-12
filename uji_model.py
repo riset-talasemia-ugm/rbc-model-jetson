@@ -2,8 +2,7 @@
 
     python uji_model.py --gambar ~/thalassemia-capture-app/contoh
 
-Model dasar Cellpose-SAM (cpsam) diunduh otomatis oleh cellpose saat pertama (±1,2 GB, publik);
-atur lokasinya dengan CELLPOSE_LOCAL_MODELS_PATH.
+Tidak mengunduh apa pun: kedua bobot dibaca dari bobot/ (isi dengan unduh.sh).
 """
 import argparse
 import json

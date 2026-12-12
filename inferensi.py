@@ -348,12 +348,22 @@ def proses_gambar(rgb: np.ndarray, cp, ensemble: list[dict], ambang_a: float,
 # --- baru: perakit ---
 def muat_model(bobot: Path | str = ROOT / "bobot"):
     """-> (cellpose prune30, ensemble satu model ConvNeXt-atto, ambang diameter mikrosit dalam px)."""
-    from cellpose import models
+    from cellpose import models, vit
 
     bobot = Path(bobot)
-    cp = models.CellposeModel(gpu=torch.cuda.is_available())  # model dasar cpsam
-    prune_ffn(cp.net, 0.3)  # bentuk lapisan hanya bergantung pada rasio; isinya ditimpa di bawah
-    cp.net.load_state_dict(torch.load(bobot / "cellpose_prune30.pth", map_location="cpu", weights_only=False))
+    p_cp = bobot / "cellpose_prune30.pth"
+    # Kerangka CPSAM tanpa mengunduh cpsam (±1,2 GB): file ada di disk, jadi Cellpose tidak mengunduh; pemuatan
+    # bawaannya (strict=False, bentuk belum dipangkas) dilewati karena semua bobot dimuat penuh di bawah.
+    # ponytail: bergantung pada isi CellposeModel.__init__ cellpose 4.2.1.1; versi lain, cek ulang dengan cek_kesetaraan.py
+    asli = vit.BaseModel.load_model
+    vit.BaseModel.load_model = lambda self, *a, **k: None
+    try:
+        cp = models.CellposeModel(gpu=torch.cuda.is_available(), pretrained_model=str(p_cp))
+    finally:
+        vit.BaseModel.load_model = asli
+    prune_ffn(cp.net, 0.3)  # bentuk lapisan hanya bergantung pada rasio
+    cp.net.load_state_dict(torch.load(p_cp, map_location="cpu", weights_only=False))  # strict: semua kunci terisi
+    cp.net.to(cp.net.dtype)  # seperti akhir load_model Cellpose (bfloat16 bawaan)
     net = muat(bobot / "convnext_atto_nokd.pth", "convnext_atto")
     rein = json.loads((ROOT / "reinhard.json").read_text(encoding="utf-8"))
     ambang_a = float(json.loads((ROOT / "ukuran.json").read_text(encoding="utf-8"))["model"]["A"]["ambang"])
