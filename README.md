@@ -20,7 +20,7 @@ bash unduh.sh          # ke bobot/, cek SHA256SUMS
 | `cellpose_prune30.pth` | `state_dict` Cellpose-SAM sesudah FFN dipangkas 30% + fine-tune | 977 MB |
 | `convnext_atto_nokd.pth` | klasifikator atribut ConvNeXt-atto (dua kepala: warna, bentuk) | 14 MB |
 
-Di repo: `reinhard.json` (target warna LAB, `fg: true`), `ukuran.json` (ambang diameter mikrosit), `ringkasan_kompresi_kd.csv` (semua varian kompresi), `SHA256SUMS`, `uji_model.py`.
+Di repo: `inferensi.py` (kode inferensi, berdiri sendiri), `uji_model.py`, `cek_kesetaraan.py`, `reinhard.json` (target warna LAB, `fg: true`), `ukuran.json` (ambang diameter mikrosit), `ringkasan_kompresi_kd.csv` (semua varian kompresi), `SHA256SUMS`.
 
 ## Mengapa varian ini
 
@@ -38,17 +38,32 @@ Varian lain ada di `ringkasan_kompresi_kd.csv`. Satu fold saja, tanpa selang kep
 
 ## Uji di Jetson
 
-Butuh PyTorch NVIDIA untuk JetPack, `cellpose==4.2.1.1`, `timm==1.0.31`, `opencv-python-headless`, `scipy`, `scikit-learn`, `pycocotools`, dan kode riset (repo privat):
+Butuh PyTorch NVIDIA untuk JetPack, `cellpose==4.2.1.1`, `timm==1.0.31`, `opencv-python-headless`, `scipy`. Tidak butuh repo riset.
 
 ```bash
-git clone https://github.com/riset-talasemia-ugm/sardjito-atribut-eksperimen.git ~/sardjito-atribut-eksperimen
-git -C ~/sardjito-atribut-eksperimen checkout 8dc0123
 export CELLPOSE_LOCAL_MODELS_PATH=~/model/cellpose     # model dasar cpsam (±1,2 GB) diunduh ke sini saat pertama
-python uji_model.py --kode ~/sardjito-atribut-eksperimen --gambar ~/thalassemia-capture-app/contoh
+python uji_model.py --gambar ~/thalassemia-capture-app/contoh
 ```
 
 Keluaran: detik per gambar (gambar pertama = pemanasan), jumlah sel dan sel hipokrom per gambar, memori GPU puncak.
+Di laptop RTX 3050: 78, 71, 59 sel pada tiga gambar `contoh/` aplikasi, ±5-12 s per gambar, memori GPU puncak 1.760 MB.
 
-`cellpose_prune30.pth` dimuat dengan: `CellposeModel()` (cpsam) → `prune_ffn(net, 0.3)` → `load_state_dict`. Bentuk lapisan sesudah pemangkasan hanya bergantung pada rasio, jadi semua bobot tertimpa.
+Dipakai dari kode lain:
+```python
+from inferensi import muat_model, proses_gambar
+cp, ensemble, ambang_a = muat_model("bobot")
+cells, anns = proses_gambar(rgb, cp, ensemble, ambang_a)   # rgb: array HxWx3 uint8
+```
+`cells`: per sel `F` (diameter px, diameter relatif), `skor` mask, `tepi`, `p_hipokrom`, `p_bentuk` (urutan `BENTUK`), `category_id` (17 kelas `CATEGORIES_17`; sel tepi = Unlabeled). `anns`: anotasi COCO berpoligon dengan `atribut`.
+
+## Kesetaraan dengan kode riset
+
+`inferensi.py` adalah salinan bagian inferensi `sardjito-atribut-eksperimen@8dc0123` (repo privat) supaya repo ini berdiri sendiri. Setiap fungsi dibandingkan teksnya dengan aslinya, dan keluarannya diuji identik (selisih 0, anotasi sama) pada tiga gambar contoh:
+```bash
+python cek_kesetaraan.py --kode ~/sardjito-atribut-eksperimen --gambar <folder gambar>   # butuh akses repo riset + scikit-learn, pycocotools
+```
+Kalau kode riset berubah, salin ulang fungsinya dan jalankan cek ini.
+
+`cellpose_prune30.pth` dimuat dengan: `CellposeModel()` (cpsam) -> `prune_ffn(net, 0.3)` -> `load_state_dict`. Bentuk lapisan sesudah pemangkasan hanya bergantung pada rasio, jadi semua bobot tertimpa.
 
 Panduan setup Jetson lengkap: `docs/setup-jetson.md` di repo `image-acquisition-app`.
