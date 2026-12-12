@@ -36,6 +36,7 @@ def main():
     try:
         t = time.time()
         import cv2
+        import numpy as np
         import torch
 
         from inferensi import BENTUK, ROOT, muat_model, proses_gambar
@@ -56,6 +57,17 @@ def main():
                 backend = f"PyTorch bfloat16 (TensorRT gagal: {type(e).__name__})"
         if cp is None:
             cp, ensemble, ambang_a = muat_model(ROOT / "bobot")
+        # Pemanasan: gambar pertama ±0,8 s lebih lambat (kernel, cache allocator). Citra sintetis seukuran citra kamera
+        # (2592x1944) berisi lingkaran seukuran sel, supaya Cellpose menemukan sel dan ConvNeXt + pengolahan mask ikut
+        # berjalan (derau acak tidak menghasilkan sel, gambar pertama tetap lambat). Hasilnya dibuang.
+        sintetis = np.full((1944, 2592, 3), (235, 215, 220), np.uint8)
+        for y in range(160, 1944 - 120, 300):
+            for x in range(160, 2592 - 120, 300):
+                cv2.circle(sintetis, (x, y), 115, (200, 120, 140), -1)
+        proses_gambar(sintetis, cp, ensemble, ambang_a)
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
     except Exception as e:  # noqa: BLE001 -- apa pun penyebabnya, aplikasi perlu pesannya
         kirim({"ok": False, "siap": False, "pesan": f"Gagal memuat model: {type(e).__name__}: {e}"})
         return 1

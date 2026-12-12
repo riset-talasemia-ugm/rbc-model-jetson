@@ -18,7 +18,10 @@ Enam gambar `contoh/` aplikasi capture (2592x1944), gambar pertama = pemanasan (
   Patokan lama "78, 71, 59 sel" adalah hasil bfloat16; fp32 dan TensorRT: 78, **72**, 59.
 - Dua engine dibangun terpisah: 461/462 (satu sel contoh-05 beda kelas) dan 462/462; |selisih p_hipokrom| maks
   0,23-0,24 pada satu sel. Waktu sedikit berbeda antar-build (TensorRT memilih ulang kernel).
-- Lewat aplikasi capture: 3,2-3,4 s per gambar (PyTorch 5,4 s), RAM sistem 4,8 GB vs 5,7 GB; muat pertama ±24 s.
+- Lewat aplikasi capture: 3,2-3,4 s per gambar (PyTorch 5,4 s), RAM sistem 4,8 GB vs 5,7 GB.
+- Muat `layanan.py` ±16-18 s termasuk pemanasan (kerangka ViT-L acak tidak lagi dibangun, -4 s; citra sintetis
+  berisi lingkaran seukuran sel memanaskan semua tahap, jadi gambar pertama pengguna sudah ±3,2 s). Aplikasi memuatnya
+  di latar begitu dibuka.
 - Memori: PyTorch tinggal ConvNeXt + aktivasi (puncak 223 MB vs 947 MB), engine ±480 MB.
 - Sebelum TensorRT, encoder ViT memakan 84% waktu (4,32 dari 5,16 s; 12 tile 256x256 per gambar, 4 tile per
   panggilan). Flow -> mask 0,32 s, ConvNeXt-atto 0,16 s, poligon 0,01 s: bagian ini tidak berubah.

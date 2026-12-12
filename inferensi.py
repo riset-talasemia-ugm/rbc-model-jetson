@@ -362,12 +362,21 @@ def muat_model(bobot: Path | str = ROOT / "bobot", jaringan_cellpose: bool = Tru
     bobot = Path(bobot)
     p_cp = bobot / "cellpose_prune30.pth"
     if not jaringan_cellpose:
-        asli = vit.BaseModel.load_model
-        vit.BaseModel.load_model = lambda self, *a, **k: None
+        # CellposeModel.__init__ membangun CPSAM (ViT-L, ±300 juta parameter acak, ±4 s di Orin Nano) lalu memuat bobot;
+        # di sini keduanya diganti modul kosong karena cp.net diisi engine. Sama ponytail-nya: cellpose 4.2.1.1.
+        class _Kosong(torch.nn.Module):
+            def __init__(self, *a, **k):
+                super().__init__()
+
+            def load_model(self, *a, **k):
+                pass
+
+        asli = models.CPSAM
+        models.CPSAM = _Kosong
         try:
             cp = models.CellposeModel(device=torch.device("cpu"), pretrained_model=str(p_cp))
         finally:
-            vit.BaseModel.load_model = asli
+            models.CPSAM = asli
         cp.net = None
         gc.collect()
         if torch.cuda.is_available():  # tiling dan flow -> mask tetap di GPU, seperti gpu=True
