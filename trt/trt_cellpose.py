@@ -4,7 +4,8 @@ Cellpose hanya memakai net.device, net.dtype, net.eval() dan net(X)[:2] (cellpos
 cukup objek kecil ini; tiling, flow -> mask, dan semua sisanya tetap kode Cellpose.
 
     from trt.trt_cellpose import pasang_trt
-    pasang_trt(cp, "trt/cellpose_prune30_fp16.engine")   # sesudah muat_model; jaringan PyTorch dilepas dari GPU
+    cp, ensemble, ambang_a = muat_model("bobot", jaringan_cellpose=False)   # tanpa jaringan PyTorch di GPU
+    pasang_trt(cp, "trt/cellpose_prune30_fp16.engine")
 
 Engine terikat pada GPU dan versi TensorRT tempat ia dibangun (Orin Nano, TensorRT 10.3): bangun ulang di perangkat
 lain, jangan disalin. Lihat trt/README.md.
@@ -59,8 +60,9 @@ class JaringanTRT:
 
 
 def pasang_trt(cp, engine_path: Path | str) -> JaringanTRT:
-    """Ganti cp.net dengan engine TensorRT dan lepas jaringan PyTorch (±465 MB bf16) dari memori."""
-    device = cp.net.device
+    """Isi cp.net dengan engine TensorRT. cp dari muat_model(jaringan_cellpose=False) (disarankan), atau muat_model biasa:
+    jaringan PyTorch (±465 MB bf16) dilepas dulu."""
+    device = cp.net.device if cp.net is not None else cp.device
     # Lepas dulu, baru muat engine: keduanya sekaligus kehabisan memori di Orin Nano 8 GB (Myelin minta satu blok
     # ±486 MB untuk bobot).
     cp.net = None

@@ -23,7 +23,7 @@ from inferensi import ROOT, muat_model, proses_gambar  # noqa: E402
 
 
 def jalankan(folder: Path, engine: Path | None, fp32: bool = False):
-    cp, ensemble, ambang_a = muat_model(ROOT / "bobot")
+    cp, ensemble, ambang_a = muat_model(ROOT / "bobot", jaringan_cellpose=not engine)
     bs = 4
     if engine:
         from trt.trt_cellpose import pasang_trt

@@ -74,6 +74,9 @@ baris siap); `RBC_TRT=0` memaksa PyTorch. Engine gagal dimuat -> PyTorch bfloat1
   Float/Half -> parsing gagal.
 - **Ekspor ONNX dengan contoh batch 4 fp32 kehabisan memori**: contoh batch 1, batch tetap dinamis.
 - **Engine tidak bisa dimuat selagi jaringan PyTorch masih di GPU**: `pasang_trt` melepas PyTorch dulu.
+- **Membangun jaringan PyTorch di GPU lalu menggantinya gagal bila aplikasi dan browser berjalan** (NVML assert /
+  NvMap error 12 saat memuat): `muat_model(..., jaringan_cellpose=False)` membuat kerangka Cellpose di CPU tanpa bobot,
+  device tetap GPU. Dipakai `layanan.py` dan `cek_trt.py`; diuji dengan aplikasi + Chromium terbuka.
 - trtexec memuat ulang engine sesudah build dan kehabisan memori ("Engine deserialization failed"); berkasnya tetap
   jadi, maka `--skipInference`.
 - Peringatan TensorRT "layernorm ... FP16 ... may cause overflow" pada build pertama: `LayerNorm2d` SAM ditulis manual

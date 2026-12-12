@@ -351,12 +351,29 @@ def proses_gambar(rgb: np.ndarray, cp, ensemble: list[dict], ambang_a: float,
 
 
 # --- baru: perakit ---
-def muat_model(bobot: Path | str = ROOT / "bobot"):
-    """-> (cellpose prune30, ensemble satu model ConvNeXt-atto, ambang diameter mikrosit dalam px)."""
+def muat_model(bobot: Path | str = ROOT / "bobot", jaringan_cellpose: bool = True):
+    """-> (cellpose prune30, ensemble satu model ConvNeXt-atto, ambang diameter mikrosit dalam px).
+
+    jaringan_cellpose=False: kerangka CellposeModel dibangun di CPU tanpa bobot dan cp.net = None, device tetap GPU;
+    pemanggil mengisi cp.net (engine TensorRT, trt/trt_cellpose.py). Jaringan PyTorch ±1,3 GB tidak pernah ke GPU:
+    di Orin Nano 8 GB, membangunnya di GPU lalu menggantinya kehabisan memori bila aplikasi dan browser berjalan."""
     from cellpose import models, vit
 
     bobot = Path(bobot)
     p_cp = bobot / "cellpose_prune30.pth"
+    if not jaringan_cellpose:
+        asli = vit.BaseModel.load_model
+        vit.BaseModel.load_model = lambda self, *a, **k: None
+        try:
+            cp = models.CellposeModel(device=torch.device("cpu"), pretrained_model=str(p_cp))
+        finally:
+            vit.BaseModel.load_model = asli
+        cp.net = None
+        gc.collect()
+        if torch.cuda.is_available():  # tiling dan flow -> mask tetap di GPU, seperti gpu=True
+            cp.device, cp.gpu = torch.device("cuda"), True
+        return (cp,) + _muat_klasifikator(bobot)
+
     # Kerangka CPSAM tanpa mengunduh cpsam (±1,2 GB): file ada di disk, jadi Cellpose tidak mengunduh; pemuatan
     # bawaannya (strict=False, bentuk belum dipangkas) dilewati karena semua bobot dimuat penuh di bawah.
     # ponytail: bergantung pada isi CellposeModel.__init__ cellpose 4.2.1.1; versi lain, cek ulang dengan cek_kesetaraan.py
@@ -374,9 +391,13 @@ def muat_model(bobot: Path | str = ROOT / "bobot"):
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
+    return (cp,) + _muat_klasifikator(bobot)
+
+
+def _muat_klasifikator(bobot: Path):
     net = muat(bobot / "convnext_atto_nokd.pth", "convnext_atto")
     rein = json.loads((ROOT / "reinhard.json").read_text(encoding="utf-8"))
     ambang_a = float(json.loads((ROOT / "ukuran.json").read_text(encoding="utf-8"))["model"]["A"]["ambang"])
     ensemble = [{"fold": 0, "net": net, "reinhard_fg": bool(rein.get("fg", False)),
                  "reinhard_target": (np.array(rein["mean"], np.float64), np.array(rein["std"], np.float64))}]
-    return cp, ensemble, ambang_a
+    return ensemble, ambang_a

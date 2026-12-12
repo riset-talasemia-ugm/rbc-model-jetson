@@ -40,20 +40,22 @@ def main():
 
         from inferensi import BENTUK, ROOT, muat_model, proses_gambar
 
-        cp, ensemble, ambang_a = muat_model(ROOT / "bobot")
         gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU"
-        backend = "PyTorch bfloat16"
         engine = ROOT / "trt" / "cellpose_prune30_fp16.engine"
+        cp, backend = None, "PyTorch bfloat16"
         if torch.cuda.is_available() and engine.is_file() and os.environ.get("RBC_TRT", "1") != "0":
             try:
                 from trt.trt_cellpose import pasang_trt
 
+                cp, ensemble, ambang_a = muat_model(ROOT / "bobot", jaringan_cellpose=False)  # PyTorch tidak ke GPU
                 pasang_trt(cp, engine)
                 backend = "TensorRT fp16"
             except Exception as e:  # noqa: BLE001
                 print(f"TensorRT gagal, kembali ke PyTorch: {e}", file=sys.stderr)
-                cp, ensemble, ambang_a = muat_model(ROOT / "bobot")  # pasang_trt sudah melepas jaringan PyTorch
+                cp = None
                 backend = f"PyTorch bfloat16 (TensorRT gagal: {type(e).__name__})"
+        if cp is None:
+            cp, ensemble, ambang_a = muat_model(ROOT / "bobot")
     except Exception as e:  # noqa: BLE001 -- apa pun penyebabnya, aplikasi perlu pesannya
         kirim({"ok": False, "siap": False, "pesan": f"Gagal memuat model: {type(e).__name__}: {e}"})
         return 1
