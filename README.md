@@ -20,7 +20,7 @@ bash unduh.sh          # ke bobot/, cek SHA256SUMS
 | `cellpose_prune30.pth` | `state_dict` Cellpose-SAM sesudah FFN dipangkas 30% + fine-tune | 977 MB |
 | `convnext_atto_nokd.pth` | klasifikator atribut ConvNeXt-atto (dua kepala: warna, bentuk) | 14 MB |
 
-Di repo: `inferensi.py` (kode inferensi, berdiri sendiri), `uji_model.py`, `cek_kesetaraan.py`, `reinhard.json` (target warna LAB, `fg: true`), `ukuran.json` (ambang diameter mikrosit), `ringkasan_kompresi_kd.csv` (semua varian kompresi), `SHA256SUMS`.
+Di repo: `inferensi.py` (kode inferensi, berdiri sendiri), `layanan.py` (proses untuk aplikasi capture), `uji_model.py`, `cek_kesetaraan.py`, `reinhard.json` (target warna LAB, `fg: true`), `ukuran.json` (ambang diameter mikrosit), `ringkasan_kompresi_kd.csv` (semua varian kompresi), `SHA256SUMS`.
 
 ## Mengapa varian ini
 
@@ -46,6 +46,10 @@ python uji_model.py --gambar ~/thalassemia-capture-app/contoh
 
 Keluaran: detik per gambar (gambar pertama = pemanasan), jumlah sel dan sel hipokrom per gambar, memori GPU puncak.
 Di laptop RTX 3050: 78, 71, 59 sel pada tiga gambar `contoh/` aplikasi, ±5-12 s per gambar, memori GPU puncak 1.760 MB.
+Di Jetson Orin Nano 8 GB (JetPack 6.2.1, mode 25W): jumlah sel sama, 5,3 s per gambar, memori GPU puncak 947 MB, muat model ±12 s.
+
+Memori (Orin Nano, RAM CPU dan GPU satu): `proses_gambar(..., batch_size=4)` bawaan; keluaran identik dengan 8 (enam gambar
+`contoh/`, semua nilai sel sama), puncak 947 MB vs 1.404 MB, ±3% lebih lambat. `batch_size=2`: 718 MB, ±11% lebih lambat.
 
 Dipakai dari kode lain:
 ```python
@@ -54,6 +58,19 @@ cp, ensemble, ambang_a = muat_model("bobot")
 cells, anns = proses_gambar(rgb, cp, ensemble, ambang_a)   # rgb: array HxWx3 uint8
 ```
 `cells`: per sel `F` (diameter px, diameter relatif), `skor` mask, `tepi`, `p_hipokrom`, `p_bentuk` (urutan `BENTUK`), `category_id` (17 kelas `CATEGORIES_17`; sel tepi = Unlabeled). `anns`: anotasi COCO berpoligon dengan `atribut`.
+
+## Dipakai aplikasi capture
+
+`layanan.py` menjaga model tetap dimuat dan memproses satu gambar per permintaan (JSON per baris lewat stdin/stdout,
+protokol di docstring-nya). Aplikasi menjalankannya dengan Python venv model bila `model_config.json` aplikasi berisi:
+```json
+{ "modelPath": "/home/jetson/rbc-model-jetson", "pythonPath": "/home/jetson/venv-model/bin/python" }
+```
+Model dimuat saat segmentasi pertama (±15 s), lalu ±5 s per gambar; proses keluar sendiri saat aplikasi berhenti.
+Cache aktivasi GPU dilepas sesudah tiap gambar. Cek tanpa aplikasi:
+```bash
+echo '{"path": "/path/gambar.jpg"}' | python layanan.py 2>/dev/null
+```
 
 ## Kesetaraan dengan kode riset
 

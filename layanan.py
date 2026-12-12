@@ -1,0 +1,68 @@
+"""Proses inferensi yang tetap hidup untuk aplikasi capture: model dimuat sekali, lalu satu gambar per permintaan.
+
+Dijalankan oleh aplikasi dengan Python venv model (torch NVIDIA), bukan venv aplikasi:
+    ~/venv-model/bin/python layanan.py
+
+Protokol: satu JSON per baris.
+- stdout baris pertama sesudah model dimuat: {"ok": true, "siap": true, "gpu": "...", "detikMuat": 13.1}
+  (gagal memuat: {"ok": false, "siap": false, "pesan": "..."} lalu keluar).
+- stdin  {"path": "/folder/gambar.jpg"}
+- stdout {"ok": true, "lebar": W, "tinggi": H, "detik": 5.2, "ambangMikrositPx": A, "bentuk": [...], "sel": [ann, ...]}
+  ann = anotasi COCO dari proses_gambar (segmentation, bbox, area, category_id, atribut).
+  Gagal: {"ok": false, "pesan": "..."}; proses tetap hidup.
+Keluar saat stdin ditutup (aplikasi berhenti atau dimuat ulang). Log pustaka ke stderr, bukan stdout.
+"""
+import json
+import os
+import sys
+import time
+
+# stdout hanya untuk protokol: print() dan peringatan pustaka (cellpose, torch) dialihkan ke stderr.
+_keluar = os.fdopen(os.dup(1), "w", buffering=1, encoding="utf-8")
+os.dup2(2, 1)
+sys.stdout = sys.stderr
+
+
+def kirim(obj):
+    _keluar.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    _keluar.flush()
+
+
+def main():
+    try:
+        t = time.time()
+        import cv2
+        import torch
+
+        from inferensi import BENTUK, ROOT, muat_model, proses_gambar
+
+        cp, ensemble, ambang_a = muat_model(ROOT / "bobot")
+        gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU"
+    except Exception as e:  # noqa: BLE001 -- apa pun penyebabnya, aplikasi perlu pesannya
+        kirim({"ok": False, "siap": False, "pesan": f"Gagal memuat model: {type(e).__name__}: {e}"})
+        return 1
+    kirim({"ok": True, "siap": True, "gpu": gpu, "detikMuat": round(time.time() - t, 1)})
+
+    for baris in sys.stdin:
+        if not baris.strip():
+            continue
+        try:
+            path = json.loads(baris)["path"]
+            bgr = cv2.imread(path)
+            if bgr is None:
+                kirim({"ok": False, "pesan": f"Gagal membaca gambar: {path}"})
+                continue
+            t = time.time()
+            _, anns = proses_gambar(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), cp, ensemble, ambang_a)
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+                torch.cuda.empty_cache()  # RAM bersama CPU/GPU: jangan tahan cache aktivasi di antara gambar
+            kirim({"ok": True, "lebar": bgr.shape[1], "tinggi": bgr.shape[0], "detik": round(time.time() - t, 2),
+                   "ambangMikrositPx": ambang_a, "bentuk": BENTUK, "sel": anns})
+        except Exception as e:  # noqa: BLE001
+            kirim({"ok": False, "pesan": f"{type(e).__name__}: {e}"})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

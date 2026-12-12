@@ -2,9 +2,10 @@
 (warna, bentuk) -> diameter dari mask -> kelas 16 turunan.
 
 Semua fungsi di bawah disalin apa adanya dari sardjito-atribut-eksperimen@8dc0123 (repo privat), kecuali
-muat_model (baru, perakit) dan nilai bawaan arsitektur di DuaKepala/muat yang ditulis langsung ("convnext_tiny",
-aslinya RESEP["arsitektur"]). Sumber per bagian ditulis di atasnya. Kalau kode riset berubah, salin ulang dan
-jalankan perbandingan di README (bagian "Kesetaraan dengan kode riset").
+muat_model (baru, perakit), argumen batch_size di proses_gambar (asli: 8 tetap; keluaran identik), dan nilai
+bawaan arsitektur di DuaKepala/muat yang ditulis langsung ("convnext_tiny", aslinya RESEP["arsitektur"]).
+Sumber per bagian ditulis di atasnya. Kalau kode riset berubah, salin ulang dan jalankan perbandingan di README
+(bagian "Kesetaraan dengan kode riset").
 
     from inferensi import muat_model, proses_gambar
     cp, ensemble, ambang_a = muat_model("bobot")
@@ -12,6 +13,7 @@ jalankan perbandingan di README (bagian "Kesetaraan dengan kode riset").
 """
 from __future__ import annotations
 
+import gc
 import json
 from pathlib import Path
 
@@ -241,12 +243,15 @@ def _ekstrak_poligon(lab: np.ndarray, sl, cid: int, sx: float, sy: float) -> lis
 
 
 def proses_gambar(rgb: np.ndarray, cp, ensemble: list[dict], ambang_a: float,
-                  ambang_skor: float = 0.5) -> tuple[list[dict], list[dict]]:
-    """-> (cells_meta, coco_anns_tanpa_id) untuk satu gambar."""
+                  ambang_skor: float = 0.5, batch_size: int = 4) -> tuple[list[dict], list[dict]]:
+    """-> (cells_meta, coco_anns_tanpa_id) untuk satu gambar.
+
+    batch_size = jumlah tile Cellpose sekaligus. 4 (Orin Nano 25W): memori GPU puncak 947 MB vs 1404 MB pada 8,
+    ±3% lebih lambat, jumlah sel sama. Kode riset memakai 8."""
     H, W = rgb.shape[:2]
     s = skala_cellpose(W)
     kecil = cv2.resize(rgb, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s != 1 else rgb
-    lab, flows = cp.eval(kecil, batch_size=8)[:2]
+    lab, flows = cp.eval(kecil, batch_size=batch_size)[:2]
     ids = np.unique(lab)
     ids = ids[ids != 0]
     if not len(ids):
@@ -364,6 +369,11 @@ def muat_model(bobot: Path | str = ROOT / "bobot"):
     prune_ffn(cp.net, 0.3)  # bentuk lapisan hanya bergantung pada rasio
     cp.net.load_state_dict(torch.load(p_cp, map_location="cpu", weights_only=False))  # strict: semua kunci terisi
     cp.net.to(cp.net.dtype)  # seperti akhir load_model Cellpose (bfloat16 bawaan)
+    # Lepas blok cache allocator yang kosong sesudah fp32 -> bfloat16 (Orin Nano: reserved 950 -> 830 MB). Di Jetson
+    # RAM CPU dan GPU satu. Sisa ±350 MB dari kerangka fp32 Cellpose (dibangun di GPU) tidak bisa dilepas dari sini.
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
     net = muat(bobot / "convnext_atto_nokd.pth", "convnext_atto")
     rein = json.loads((ROOT / "reinhard.json").read_text(encoding="utf-8"))
     ambang_a = float(json.loads((ROOT / "ukuran.json").read_text(encoding="utf-8"))["model"]["A"]["ambang"])
