@@ -4,13 +4,17 @@ Dijalankan oleh aplikasi dengan Python venv model (torch NVIDIA), bukan venv apl
     ~/venv-model/bin/python layanan.py
 
 Protokol: satu JSON per baris.
-- stdout baris pertama sesudah model dimuat: {"ok": true, "siap": true, "gpu": "...", "detikMuat": 13.1}
+- stdout baris pertama sesudah model dimuat: {"ok": true, "siap": true, "gpu": "...", "backend": "...", "detikMuat": 13.1}
   (gagal memuat: {"ok": false, "siap": false, "pesan": "..."} lalu keluar).
 - stdin  {"path": "/folder/gambar.jpg"}
 - stdout {"ok": true, "lebar": W, "tinggi": H, "detik": 5.2, "ambangMikrositPx": A, "bentuk": [...], "sel": [ann, ...]}
   ann = anotasi COCO dari proses_gambar (segmentation, bbox, area, category_id, atribut).
   Gagal: {"ok": false, "pesan": "..."}; proses tetap hidup.
 Keluar saat stdin ditutup (aplikasi berhenti atau dimuat ulang). Log pustaka ke stderr, bukan stdout.
+
+Jaringan Cellpose memakai engine TensorRT fp16 (trt/cellpose_prune30_fp16.engine, dibangun di perangkat ini dengan
+trt/bangun_engine.sh) bila berkasnya ada; RBC_TRT=0 memaksa PyTorch. Engine gagal dimuat -> kembali ke PyTorch bfloat16,
+alasannya di "backend".
 """
 import json
 import os
@@ -38,10 +42,22 @@ def main():
 
         cp, ensemble, ambang_a = muat_model(ROOT / "bobot")
         gpu = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU"
+        backend = "PyTorch bfloat16"
+        engine = ROOT / "trt" / "cellpose_prune30_fp16.engine"
+        if torch.cuda.is_available() and engine.is_file() and os.environ.get("RBC_TRT", "1") != "0":
+            try:
+                from trt.trt_cellpose import pasang_trt
+
+                pasang_trt(cp, engine)
+                backend = "TensorRT fp16"
+            except Exception as e:  # noqa: BLE001
+                print(f"TensorRT gagal, kembali ke PyTorch: {e}", file=sys.stderr)
+                cp, ensemble, ambang_a = muat_model(ROOT / "bobot")  # pasang_trt sudah melepas jaringan PyTorch
+                backend = f"PyTorch bfloat16 (TensorRT gagal: {type(e).__name__})"
     except Exception as e:  # noqa: BLE001 -- apa pun penyebabnya, aplikasi perlu pesannya
         kirim({"ok": False, "siap": False, "pesan": f"Gagal memuat model: {type(e).__name__}: {e}"})
         return 1
-    kirim({"ok": True, "siap": True, "gpu": gpu, "detikMuat": round(time.time() - t, 1)})
+    kirim({"ok": True, "siap": True, "gpu": gpu, "backend": backend, "detikMuat": round(time.time() - t, 1)})
 
     for baris in sys.stdin:
         if not baris.strip():

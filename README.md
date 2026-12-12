@@ -59,6 +59,12 @@ cells, anns = proses_gambar(rgb, cp, ensemble, ambang_a)   # rgb: array HxWx3 ui
 ```
 `cells`: per sel `F` (diameter px, diameter relatif), `skor` mask, `tepi`, `p_hipokrom`, `p_bentuk` (urutan `BENTUK`), `category_id` (17 kelas `CATEGORIES_17`; sel tepi = Unlabeled). `anns`: anotasi COCO berpoligon dengan `atribut`.
 
+## TensorRT fp16 (lebih cepat)
+
+Jaringan Cellpose sebagai engine TensorRT fp16: Orin Nano 25W **3,1 s per gambar** (PyTorch bfloat16 5,5 s), dan lebih
+dekat ke fp32 daripada bfloat16 (kelas sama 99,8% vs 98,3%). Engine dibangun di perangkat (`bash trt/bangun_engine.sh`,
+±3 menit) dan dipakai otomatis oleh `layanan.py`. Detail, hasil, dan kendala: [`trt/README.md`](trt/README.md).
+
 ## Dipakai aplikasi capture
 
 `layanan.py` menjaga model tetap dimuat dan memproses satu gambar per permintaan (JSON per baris lewat stdin/stdout,

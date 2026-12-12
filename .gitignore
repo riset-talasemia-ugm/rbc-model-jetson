@@ -1,2 +1,7 @@
 /bobot/
 __pycache__/
+/trt/*.onnx
+/trt/*.engine
+/trt/*.log
+/trt/acuan_*.json
+/trt/hasil_trt.json
